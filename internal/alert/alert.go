@@ -8,10 +8,42 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cordtus/penpal/internal/settings"
 )
+
+const testMessage = "✅ penpal test alert - this notifier is configured correctly"
+
+// Test delivers one alert through every configured notifier and returns an
+// error if any delivery fails, so a configured install can be positively
+// verified without waiting for a real failure.
+func Test(cfg settings.Config, client *http.Client) error {
+	var notifications []notification
+	if cfg.Notifiers.Telegram.Key != "" {
+		notifications = append(notifications, telegramNoti(cfg.Notifiers.Telegram.Key, cfg.Notifiers.Telegram.Chat, testMessage))
+	}
+	if cfg.Notifiers.Discord.Webhook != "" {
+		notifications = append(notifications, discordNoti(cfg.Notifiers.Discord.Webhook, testMessage))
+	}
+	if len(notifications) == 0 {
+		return fmt.Errorf("no notifiers configured")
+	}
+
+	var failures []string
+	for _, n := range notifications {
+		if err := n.send(client); err != nil {
+			failures = append(failures, n.Type+": "+err.Error())
+			continue
+		}
+		log.Println("test alert delivered to", n.Type)
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("test alert failed for %s", strings.Join(failures, "; "))
+	}
+	return nil
+}
 
 const (
 	maxRepeatAlerts    = 5

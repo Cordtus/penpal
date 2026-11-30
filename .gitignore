@@ -1,2 +1,5 @@
 config.json
 /penpal*
+
+# Claude-created working files (universal issue tracker pointer)
+.claude/

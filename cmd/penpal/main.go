@@ -4,9 +4,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/cordtus/penpal/internal/alert"
 	"github.com/cordtus/penpal/internal/scan"
 	"github.com/cordtus/penpal/internal/settings"
 )
@@ -15,8 +18,10 @@ func main() {
 	var (
 		file string
 		init bool
+		test bool
 	)
 	flag.BoolVar(&init, "init", false, "initialize a new config file")
+	flag.BoolVar(&test, "test", false, "send a test alert through configured notifiers and exit")
 	flag.StringVar(&file, "config", "./config.json", "path to the config file")
 	flag.StringVar(&file, "c", "./config.json", "path to the config file [shorthand]")
 	flag.Parse()
@@ -35,6 +40,15 @@ func main() {
 	cfg, err := settings.Load(file)
 	if err != nil {
 		log.Fatal("Failed to load configuration:", err)
+	}
+
+	if test {
+		client := &http.Client{Timeout: time.Second * 10}
+		if err := alert.Test(cfg, client); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("test alert sent successfully")
+		return
 	}
 
 	for _, network := range cfg.Networks {
