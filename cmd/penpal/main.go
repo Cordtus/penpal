@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cordtus/penpal/internal/alert"
+	"github.com/cordtus/penpal/internal/rpc"
 	"github.com/cordtus/penpal/internal/scan"
 	"github.com/cordtus/penpal/internal/settings"
 )
@@ -21,7 +22,7 @@ func main() {
 		test bool
 	)
 	flag.BoolVar(&init, "init", false, "initialize a new config file")
-	flag.BoolVar(&test, "test", false, "send a test alert through configured notifiers and exit")
+	flag.BoolVar(&test, "test", false, "validate config, probe each configured rpc, send a test alert, then exit")
 	flag.StringVar(&file, "config", "./config.json", "path to the config file")
 	flag.StringVar(&file, "c", "./config.json", "path to the config file [shorthand]")
 	flag.Parse()
@@ -44,6 +45,9 @@ func main() {
 
 	if test {
 		client := &http.Client{Timeout: time.Second * 10}
+		if err := probeRpcs(cfg, client); err != nil {
+			log.Fatal(err)
+		}
 		if err := alert.Test(cfg, client); err != nil {
 			log.Fatal(err)
 		}
@@ -63,4 +67,31 @@ func main() {
 	}
 
 	scan.Monitor(cfg)
+}
+
+// probeRpcs hits each configured rpc once and reports chain-id + height, so a
+// config can be verified end to end without waiting for the first monitor pass.
+// Any unreachable rpc fails the run (non-zero exit via log.Fatal).
+func probeRpcs(cfg settings.Config, client *http.Client) error {
+	failed := false
+	for _, network := range cfg.Networks {
+		if len(network.Rpcs) == 0 {
+			fmt.Println("warn", network.ChainId, "- no rpcs configured")
+			continue
+		}
+		for _, url := range network.Rpcs {
+			chainID, height, err := rpc.GetLatestHeight(url, client)
+			if err != nil {
+				failed = true
+				fmt.Println("fail", network.ChainId, url, "-", err)
+				continue
+			}
+			fmt.Println("ok  ", network.ChainId, url, "-", chainID, "at height", height)
+		}
+	}
+	if failed {
+		return fmt.Errorf("one or more rpc probes failed")
+	}
+	fmt.Println("all rpcs reachable")
+	return nil
 }
