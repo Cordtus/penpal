@@ -16,17 +16,24 @@ import (
 
 const testMessage = "✅ penpal test alert - this notifier is configured correctly"
 
+// notifiersFor builds one notification per configured notifier. Both Test and
+// Watch call this so a new notifier only needs wiring here.
+func notifiersFor(cfg settings.Config, message string) []notification {
+	var notifications []notification
+	if cfg.Notifiers.Telegram.Key != "" {
+		notifications = append(notifications, telegramNoti(cfg.Notifiers.Telegram.Key, cfg.Notifiers.Telegram.Chat, message))
+	}
+	if cfg.Notifiers.Discord.Webhook != "" {
+		notifications = append(notifications, discordNoti(cfg.Notifiers.Discord.Webhook, message))
+	}
+	return notifications
+}
+
 // Test delivers one alert through every configured notifier and returns an
 // error if any delivery fails, so a configured install can be positively
 // verified without waiting for a real failure.
 func Test(cfg settings.Config, client *http.Client) error {
-	var notifications []notification
-	if cfg.Notifiers.Telegram.Key != "" {
-		notifications = append(notifications, telegramNoti(cfg.Notifiers.Telegram.Key, cfg.Notifiers.Telegram.Chat, testMessage))
-	}
-	if cfg.Notifiers.Discord.Webhook != "" {
-		notifications = append(notifications, discordNoti(cfg.Notifiers.Discord.Webhook, testMessage))
-	}
+	notifications := notifiersFor(cfg, testMessage)
 	if len(notifications) == 0 {
 		return fmt.Errorf("no notifiers configured")
 	}
@@ -88,14 +95,7 @@ func Watch(alertChan <-chan Alert, cfg settings.Config, client *http.Client) {
 			lastStallTime[a.Message] = time.Now()
 		}
 
-		var notifications []notification
-		if cfg.Notifiers.Telegram.Key != "" {
-			notifications = append(notifications, telegramNoti(cfg.Notifiers.Telegram.Key, cfg.Notifiers.Telegram.Chat, a.Message))
-		}
-		if cfg.Notifiers.Discord.Webhook != "" {
-			notifications = append(notifications, discordNoti(cfg.Notifiers.Discord.Webhook, a.Message))
-		}
-
+		notifications := notifiersFor(cfg, a.Message)
 		for _, n := range notifications {
 			go func(b notification, alertMsg string) {
 				for i := 0; i < maxRetries; i++ {

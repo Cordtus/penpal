@@ -64,8 +64,9 @@ Send one test alert through every configured notifier and exit non-zero on failu
 ./penpal -c config.json -test
 ```
 A `test alert delivered to telegram` / `discord` log line and exit `0` proves the
-notifier credentials and outbound network work. Detection itself is visible in
-the service log (`found N of M signed on <network>` every interval).
+notifier credentials and outbound network work. Healthy intervals log nothing;
+detection shows up as alerts in your channels (for example `❌ <moniker> missed N
+of M recent blocks`).
 
 ## heavily modified 
 This is a very hacked up fork and is no longer a personal alerting tool. Its a very basic full-chain validator alerting tool for discord/telegram bot. At least 50% functional, half of the time. 
